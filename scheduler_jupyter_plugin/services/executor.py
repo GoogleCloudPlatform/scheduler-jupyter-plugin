@@ -26,7 +26,6 @@ from google.cloud.jupyter_config.config import (
 import aiofiles
 import json
 
-import aiohttp
 import pendulum
 from google.cloud.jupyter_config.config import gcp_account
 from jinja2 import Environment, PackageLoader, select_autoescape
@@ -56,8 +55,6 @@ ROOT_FOLDER = PACKAGE_NAME
 
 
 class Client:
-    client_session = aiohttp.ClientSession()
-
     def __init__(self, credentials, log, client_session):
         self.log = log
         if not (
@@ -70,6 +67,7 @@ class Client:
         self._access_token = credentials["access_token"]
         self.project_id = credentials["project_id"]
         self.region_id = credentials["region_id"]
+        self.client_session = client_session
         self.airflow_client = airflow.Client(credentials, log, client_session)
 
     def create_headers(self):

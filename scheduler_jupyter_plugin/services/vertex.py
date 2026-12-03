@@ -15,7 +15,6 @@
 
 import re
 
-import aiohttp
 import json
 from cron_descriptor import get_description
 
@@ -37,8 +36,6 @@ from scheduler_jupyter_plugin.models.models import (
 
 
 class Client:
-    client_session = aiohttp.ClientSession()
-
     def __init__(self, credentials, log, client_session):
         self.log = log
         if not (
