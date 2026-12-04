@@ -100,6 +100,72 @@ class TestExecuteMethod(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class RecordingClientSession:
+    """Client session double that records the URLs it is asked for."""
+
+    def __init__(self, json):
+        self._json = json
+        self.requested_urls = []
+
+    def get(self, api_endpoint, headers=None):
+        self.requested_urls.append(api_endpoint)
+        return mocks.MockResponse(self._json)
+
+
+class TestClientSession(unittest.IsolatedAsyncioTestCase):
+    """The client sends its requests through the session it is given."""
+
+    def _client(self, client_session):
+        return executor.Client(
+            {
+                "access_token": "mock-token",
+                "project_id": "credentials-project",
+                "region_id": "us-central1",
+            },
+            MagicMock(),
+            client_session,
+        )
+
+    @patch.object(executor.urls, "gcp_service_url", new_callable=AsyncMock)
+    async def test_get_bucket_uses_given_client_session(self, mock_gcp_service_url):
+        mock_gcp_service_url.return_value = "https://composer.googleapis.com/"
+        client_session = RecordingClientSession(
+            {"storageConfig": {"bucket": "mock-bucket"}}
+        )
+
+        bucket = await self._client(client_session).get_bucket(
+            "mock-env", "mock-project", "us-central1"
+        )
+
+        self.assertEqual(bucket, "mock-bucket")
+        self.assertEqual(
+            client_session.requested_urls,
+            [
+                "https://composer.googleapis.com/v1/projects/mock-project"
+                "/locations/us-central1/environments/mock-env"
+            ],
+        )
+
+    @patch.object(executor.urls, "gcp_service_url", new_callable=AsyncMock)
+    async def test_get_cluster_details_uses_given_client_session(
+        self, mock_gcp_service_url
+    ):
+        mock_gcp_service_url.return_value = "https://dataproc.googleapis.com"
+        cluster = {"clusterName": "mock-cluster"}
+        client_session = RecordingClientSession(cluster)
+
+        result = await self._client(client_session).get_cluster_details("mock-cluster")
+
+        self.assertEqual(result, cluster)
+        self.assertEqual(
+            client_session.requested_urls,
+            [
+                "https://dataproc.googleapis.com/v1/projects/credentials-project"
+                "/regions/us-central1/clusters/mock-cluster"
+            ],
+        )
+
+
 @pytest.mark.parametrize("returncode, expected_result", [(0, 0)])
 async def test_download_dag_output(
     monkeypatch, tmp_path, returncode, expected_result, jp_fetch

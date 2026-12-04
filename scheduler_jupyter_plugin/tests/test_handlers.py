@@ -13,6 +13,8 @@
 # limitations under the License.
 
 import json
+import subprocess
+import sys
 
 import pytest
 from tornado.httpclient import HTTPClientError
@@ -35,3 +37,25 @@ async def test_configuration_route_is_not_registered(jp_fetch):
             body=json.dumps({"projectId": "my-project", "region": "us-central1"}),
         )
     assert error.value.code == 404
+
+
+def test_import_does_not_create_client_session():
+    """Jupyter Server imports the extension before an event loop is running.
+
+    aiohttp 3.10 and later raise an error when a client session is created
+    without a running event loop, so no module may create one at import time.
+    """
+    script = "\n".join(
+        [
+            "import aiohttp",
+            "def fail(*args, **kwargs):",
+            "    raise RuntimeError('aiohttp.ClientSession() created at import')",
+            "aiohttp.ClientSession = fail",
+            "import scheduler_jupyter_plugin",
+            "scheduler_jupyter_plugin._jupyter_server_extension_points()",
+        ]
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
