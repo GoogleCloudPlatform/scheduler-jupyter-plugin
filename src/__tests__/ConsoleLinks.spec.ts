@@ -35,9 +35,18 @@ const GLOBAL = 'https://console.cloud.google.com';
 const US = 'https://console.us.cloud.google.com';
 const EU = 'https://console.eu.cloud.google.com';
 
-/** A resolver whose Console origin is fixed (null: no origin). */
-function resolverFor(origin: string | null): ConsoleLinkResolver {
-  const source: IConsoleOriginSource = { getOrigin: () => origin };
+/**
+ * A resolver with a fixed Console origin (null: none published) and marker.
+ * `managed` defaults to true: a Workbench image with the marker.
+ */
+function resolverFor(
+  origin: string | null,
+  managed = true
+): ConsoleLinkResolver {
+  const source: IConsoleOriginSource = {
+    getOrigin: () => origin,
+    isManaged: () => managed
+  };
   return new ConsoleLinkResolver(source);
 }
 
@@ -46,14 +55,14 @@ afterEach(() => {
 });
 
 describe('PageConfigOriginSource', () => {
-  function setPageConfig(value: string) {
+  function setPageConfig(values: Record<string, string>) {
     jest
       .spyOn(PageConfig, 'getOption')
-      .mockImplementation(key => (key === 'consoleOrigin' ? value : ''));
+      .mockImplementation(key => values[key] ?? '');
   }
 
   it.each([GLOBAL, US, EU])('accepts %s', origin => {
-    setPageConfig(origin);
+    setPageConfig({ consoleOrigin: origin });
     expect(new PageConfigOriginSource().getOrigin()).toBe(origin);
   });
 
@@ -65,8 +74,17 @@ describe('PageConfigOriginSource', () => {
     'https://console.cloud.google.com.evil.com',
     'https://console.developers.google.com'
   ])('rejects %j', origin => {
-    setPageConfig(origin);
+    setPageConfig({ consoleOrigin: origin });
     expect(new PageConfigOriginSource().getOrigin()).toBeNull();
+  });
+
+  it('is managed only when consoleOriginManaged is "true"', () => {
+    setPageConfig({ consoleOriginManaged: 'true' });
+    expect(new PageConfigOriginSource().isManaged()).toBe(true);
+    setPageConfig({ consoleOriginManaged: 'false' });
+    expect(new PageConfigOriginSource().isManaged()).toBe(false);
+    setPageConfig({});
+    expect(new PageConfigOriginSource().isManaged()).toBe(false);
   });
 });
 
@@ -160,7 +178,44 @@ describe('ConsoleLinkResolver', () => {
     );
   });
 
-  it('links the docs for every link without a Console origin', () => {
+  it('links the global Console without an origin outside Workbench', () => {
+    // No consoleOrigin and no consoleOriginManaged marker: any other
+    // JupyterLab host or an older Workbench image. Same links as before.
+    const resolver = resolverFor(null, false);
+    expect(resolver.urlFor(KMS_LINK, { projectId: 'p' })).toBe(
+      `${GLOBAL}/security/kms/keyrings?project=p`
+    );
+    expect(resolver.urlFor(LOGS_LINK, { projectId: 'p', jobRunId: 'r' })).toBe(
+      `${GLOBAL}/logs/query?query=SEARCH%28%22r%22%29&project=p`
+    );
+    expect(
+      resolver.urlFor(ENABLE_API_LINK, {
+        service: 'composer.googleapis.com',
+        project: 'p'
+      })
+    ).toBe(`${GLOBAL}/apis/api/composer.googleapis.com/overview?project=p`);
+  });
+
+  it('prefers a valid origin over the marker', () => {
+    expect(resolverFor(EU, false).urlFor(KMS_LINK, { projectId: 'p' })).toBe(
+      `${EU}/security/kms/keyrings?project=p`
+    );
+    expect(resolverFor(EU, true).urlFor(KMS_LINK, { projectId: 'p' })).toBe(
+      `${EU}/security/kms/keyrings?project=p`
+    );
+  });
+
+  it('links the docs for a global-only page on a Jurisdictional Console, marker or not', () => {
+    const args = { service: 'composer.googleapis.com', project: 'p' };
+    expect(resolverFor(EU, false).urlFor(ENABLE_API_LINK, args)).toBe(
+      ENABLE_API_DOC_URL
+    );
+    expect(resolverFor(EU, true).urlFor(ENABLE_API_LINK, args)).toBe(
+      ENABLE_API_DOC_URL
+    );
+  });
+
+  it('links the docs for every link on a Workbench image without an origin', () => {
     const resolver = resolverFor(null);
     expect(resolver.urlFor(LOGS_LINK, { projectId: 'p', jobRunId: 'r' })).toBe(
       LOGS_DOC_URL

@@ -18,13 +18,18 @@
 /**
  * Builds Cloud Console links for the Console this JupyterLab belongs to.
  *
- * Vertex AI Workbench publishes the origin of the instance's Console (the
- * global Console or a Jurisdictional Console such as
- * https://console.us.cloud.google.com) in the `consoleOrigin` JupyterLab page
- * config key. When it is missing or invalid (another JupyterLab host, or
- * Workbench couldn't resolve the Console), links point to public
- * documentation for the same task, never to a Console the user may not belong
- * to.
+ * The Console origin is resolved with two JupyterLab page config keys:
+ *
+ * 1. `consoleOrigin`: the origin of the instance's Console (the global
+ *    Console or a Jurisdictional Console such as
+ *    https://console.us.cloud.google.com), published by Vertex AI Workbench.
+ *    When valid, links go to that Console.
+ * 2. `consoleOriginManaged`: set to "true" on Workbench images that publish
+ *    `consoleOrigin`. If it is set but no valid origin was published,
+ *    links point to public documentation for the same task, never to a
+ *    Console the user may not belong to.
+ * 3. Neither key (any other JupyterLab host, older Workbench images): links go
+ *    to the global Console, as before.
  *
  * Each link is a `ConsoleLinkDefinition` constant (path, docs fallback, and on
  * which Consoles the page exists). `ConsoleLinkResolver.urlFor` is the only
@@ -53,9 +58,14 @@ export const ENABLE_API_DOC_URL =
 export interface IConsoleOriginSource {
   /** The validated Console origin, or null if there is none. */
   getOrigin(): string | null;
+  /**
+   * Whether this JupyterLab runs on an image that publishes the Console origin
+   * (a Workbench image with the `consoleOriginManaged` marker).
+   */
+  isManaged(): boolean;
 }
 
-/** Reads `consoleOrigin` from JupyterLab page config (published by Workbench). */
+/** Reads `consoleOrigin` and `consoleOriginManaged` from JupyterLab page config. */
 export class PageConfigOriginSource implements IConsoleOriginSource {
   getOrigin(): string | null {
     const origin = PageConfig.getOption('consoleOrigin');
@@ -63,6 +73,10 @@ export class PageConfigOriginSource implements IConsoleOriginSource {
       return origin;
     }
     return null;
+  }
+
+  isManaged(): boolean {
+    return PageConfig.getOption('consoleOriginManaged') === 'true';
   }
 }
 
@@ -162,7 +176,7 @@ export class ConsoleLinkResolver {
 
   /** The Console page if it exists on this instance's Console, the docs otherwise. */
   urlFor<TArgs>(link: ConsoleLinkDefinition<TArgs>, args: TArgs): string {
-    const origin = this.originSource.getOrigin();
+    const origin = this.resolveOrigin();
     if (origin === null) {
       return link.docsUrl;
     }
@@ -170,6 +184,22 @@ export class ConsoleLinkResolver {
       return link.docsUrl;
     }
     return origin + link.buildPath(args);
+  }
+
+  /**
+   * The Console to link to, or null to link to the docs:
+   * the published origin; else, on a Workbench image that should have
+   * published one, none (fail closed); else the global Console.
+   */
+  private resolveOrigin(): string | null {
+    const origin = this.originSource.getOrigin();
+    if (origin !== null) {
+      return origin;
+    }
+    if (this.originSource.isManaged()) {
+      return null;
+    }
+    return GLOBAL_CONSOLE_ORIGIN;
   }
 }
 

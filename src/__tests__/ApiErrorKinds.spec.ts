@@ -37,8 +37,15 @@ import {
 const GLOBAL = 'https://console.cloud.google.com';
 const EU = 'https://console.eu.cloud.google.com';
 
-function resolverFor(origin: string | null): ConsoleLinkResolver {
-  const source: IConsoleOriginSource = { getOrigin: () => origin };
+/** `managed` defaults to true: a Workbench image with the marker. */
+function resolverFor(
+  origin: string | null,
+  managed = true
+): ConsoleLinkResolver {
+  const source: IConsoleOriginSource = {
+    getOrigin: () => origin,
+    isManaged: () => managed
+  };
   return new ConsoleLinkResolver(source);
 }
 
@@ -78,6 +85,20 @@ describe('ServiceDisabledKind', () => {
     expect(kind.toBanner(infoOf(error), error).message).toBe(
       'Cloud Translation API is disabled in project 1007353032215.'
     );
+  });
+
+  it('links the global Console API page outside Workbench', () => {
+    const kind = new ServiceDisabledKind(resolverFor(null, false));
+    const error = composerDisabled();
+    expect(kind.toBanner(infoOf(error), error).url).toBe(
+      `${GLOBAL}/apis/api/composer.googleapis.com/overview?project=durczokj-1-237346`
+    );
+  });
+
+  it('links the docs on a Workbench image without an origin', () => {
+    const kind = new ServiceDisabledKind(resolverFor(null, true));
+    const error = composerDisabled();
+    expect(kind.toBanner(infoOf(error), error).url).toBe(ENABLE_API_DOC_URL);
   });
 
   it('links the docs on a Jurisdictional Console', () => {
