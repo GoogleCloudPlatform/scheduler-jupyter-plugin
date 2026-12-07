@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { ErrorKindRegistry, IBanner } from '../utils/ApiErrorKinds';
+import { IBanner, IErrorBannerSource } from '../utils/ApiErrorKinds';
 import { ForbiddenErrorPresenter } from '../utils/ForbiddenError';
 
 function makeSetters() {
@@ -26,10 +26,10 @@ function makeSetters() {
   };
 }
 
-/** A presenter whose registry always returns `banner`. */
+/** A presenter whose banner source always returns `banner`. */
 function presenterReturning(banner: IBanner): ForbiddenErrorPresenter {
-  const registry = { toBanner: () => banner } as unknown as ErrorKindRegistry;
-  return new ForbiddenErrorPresenter(registry);
+  const banners: IErrorBannerSource = { toBanner: () => banner };
+  return new ForbiddenErrorPresenter(banners);
 }
 
 describe('ForbiddenErrorPresenter', () => {

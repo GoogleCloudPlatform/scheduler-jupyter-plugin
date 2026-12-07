@@ -18,7 +18,7 @@
 /** Puts Google API 403 errors into the scheduler's error banner. */
 
 import {
-  ErrorKindRegistry,
+  IErrorBannerSource,
   IGoogleApiError,
   errorKinds
 } from './ApiErrorKinds';
@@ -36,10 +36,10 @@ export interface IApiErrorSetters {
  * link, is decided by the error kind registry.
  */
 export class ForbiddenErrorPresenter {
-  constructor(private readonly registry: ErrorKindRegistry) {}
+  constructor(private readonly banners: IErrorBannerSource) {}
 
   show(error: IGoogleApiError, setters: IApiErrorSetters): void {
-    const banner = this.registry.toBanner(error);
+    const banner = this.banners.toBanner(error);
     setters.setIsApiError(true);
     setters.setApiError(banner.message);
     if (banner.url === null) {

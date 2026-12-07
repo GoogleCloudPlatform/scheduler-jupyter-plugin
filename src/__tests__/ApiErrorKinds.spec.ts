@@ -25,6 +25,7 @@ import {
   ErrorKindRegistry,
   IErrorInfo,
   IErrorKind,
+  IReasonErrorKind,
   ServiceDisabledKind,
   findErrorInfo
 } from '../utils/ApiErrorKinds';
@@ -73,7 +74,7 @@ describe('ServiceDisabledKind', () => {
   it('links the global Console API page (project ID)', () => {
     const kind = new ServiceDisabledKind(resolverFor(GLOBAL));
     const error = composerDisabled();
-    expect(kind.toBanner(infoOf(error), error)).toEqual({
+    expect(kind.toBanner(error, infoOf(error))).toEqual({
       message: 'Cloud Composer API is disabled in project durczokj-1-237346.',
       url: `${GLOBAL}/apis/api/composer.googleapis.com/overview?project=durczokj-1-237346`
     });
@@ -82,7 +83,7 @@ describe('ServiceDisabledKind', () => {
   it('reads a project number', () => {
     const kind = new ServiceDisabledKind(resolverFor(GLOBAL));
     const error = translationDisabled();
-    expect(kind.toBanner(infoOf(error), error).message).toBe(
+    expect(kind.toBanner(error, infoOf(error)).message).toBe(
       'Cloud Translation API is disabled in project 1007353032215.'
     );
   });
@@ -90,7 +91,7 @@ describe('ServiceDisabledKind', () => {
   it('links the global Console API page outside Workbench', () => {
     const kind = new ServiceDisabledKind(resolverFor(null, false));
     const error = composerDisabled();
-    expect(kind.toBanner(infoOf(error), error).url).toBe(
+    expect(kind.toBanner(error, infoOf(error)).url).toBe(
       `${GLOBAL}/apis/api/composer.googleapis.com/overview?project=durczokj-1-237346`
     );
   });
@@ -98,20 +99,20 @@ describe('ServiceDisabledKind', () => {
   it('links the docs on a Workbench image without an origin', () => {
     const kind = new ServiceDisabledKind(resolverFor(null, true));
     const error = composerDisabled();
-    expect(kind.toBanner(infoOf(error), error).url).toBe(ENABLE_API_DOC_URL);
+    expect(kind.toBanner(error, infoOf(error)).url).toBe(ENABLE_API_DOC_URL);
   });
 
   it('links the docs on a Jurisdictional Console', () => {
     const kind = new ServiceDisabledKind(resolverFor(EU));
     const error = composerDisabled();
-    expect(kind.toBanner(infoOf(error), error).url).toBe(ENABLE_API_DOC_URL);
+    expect(kind.toBanner(error, infoOf(error)).url).toBe(ENABLE_API_DOC_URL);
   });
 
   it('never links the URL from the error message', () => {
     for (const origin of [GLOBAL, EU, null]) {
       const kind = new ServiceDisabledKind(resolverFor(origin));
       const error = translationDisabled();
-      const banner = kind.toBanner(infoOf(error), error);
+      const banner = kind.toBanner(error, infoOf(error));
       expect(banner.url).not.toContain('console.developers');
       expect(banner.message).not.toContain('https://');
     }
@@ -123,7 +124,7 @@ describe('ServiceDisabledKind', () => {
       const kind = new ServiceDisabledKind(resolverFor(GLOBAL));
       const error = composerDisabled();
       error.details[0].metadata.consumer = consumer;
-      expect(kind.toBanner(infoOf(error), error)).toEqual({
+      expect(kind.toBanner(error, infoOf(error))).toEqual({
         message: 'Cloud Composer API is disabled.',
         url: ENABLE_API_DOC_URL
       });
@@ -134,14 +135,14 @@ describe('ServiceDisabledKind', () => {
     const kind = new ServiceDisabledKind(resolverFor(GLOBAL));
     const error = composerDisabled();
     error.details[0].metadata.service = 'evil.com/x';
-    expect(kind.toBanner(infoOf(error), error).url).toBe(ENABLE_API_DOC_URL);
+    expect(kind.toBanner(error, infoOf(error)).url).toBe(ENABLE_API_DOC_URL);
   });
 
   it('uses a fixed message without serviceTitle', () => {
     const kind = new ServiceDisabledKind(resolverFor(GLOBAL));
     const error = composerDisabled();
     delete (error.details[0].metadata as any).serviceTitle;
-    expect(kind.toBanner(infoOf(error), error).message).toBe(
+    expect(kind.toBanner(error, infoOf(error)).message).toBe(
       'A required API is disabled.'
     );
   });
@@ -149,7 +150,7 @@ describe('ServiceDisabledKind', () => {
 
 describe('DefaultKind', () => {
   it('shows the first sentence without the global Console URL', () => {
-    expect(new DefaultKind().toBanner(iamPermissionDenied())).toEqual({
+    expect(new DefaultKind().toBanner(iamPermissionDenied(), null)).toEqual({
       message:
         "Permission 'aiplatform.schedules.list' denied on resource '//aiplatform.googleapis.com/projects/durczokj-1-237346/locations/us-central1' (or it may not exist).",
       url: null
@@ -157,14 +158,14 @@ describe('DefaultKind', () => {
   });
 
   it('adds the final period when missing', () => {
-    expect(new DefaultKind().toBanner({ message: 'Forbidden' })).toEqual({
+    expect(new DefaultKind().toBanner({ message: 'Forbidden' }, null)).toEqual({
       message: 'Forbidden.',
       url: null
     });
   });
 
   it('uses a generic text without a message', () => {
-    expect(new DefaultKind().toBanner({ code: 403 })).toEqual({
+    expect(new DefaultKind().toBanner({ code: 403 }, null)).toEqual({
       message: 'Permission denied.',
       url: null
     });
@@ -172,11 +173,38 @@ describe('DefaultKind', () => {
 });
 
 describe('ErrorKindRegistry', () => {
-  const fakeKind: IErrorKind = {
+  const fakeKind: IReasonErrorKind = {
     reason: 'SERVICE_DISABLED',
     toBanner: () => ({ message: 'from kind', url: 'https://example.com' })
   };
   const registry = new ErrorKindRegistry([fakeKind], new DefaultKind());
+
+  it('passes the error and its ErrorInfo to the kind', () => {
+    const spy = jest.fn(() => ({ message: 'm', url: null }));
+    const kind: IReasonErrorKind = {
+      reason: 'SERVICE_DISABLED',
+      toBanner: spy
+    };
+    const error = composerDisabled();
+    new ErrorKindRegistry([kind], new DefaultKind()).toBanner(error);
+    expect(spy).toHaveBeenCalledWith(error, infoOf(error));
+  });
+
+  it('accepts any IErrorKind as the fallback', () => {
+    const fallback: IErrorKind = {
+      toBanner: () => ({ message: 'from fallback', url: null })
+    };
+    const withFake = new ErrorKindRegistry([fakeKind], fallback);
+    expect(withFake.toBanner(iamPermissionDenied()).message).toBe(
+      'from fallback'
+    );
+  });
+
+  it('passes null ErrorInfo to the fallback when there is none', () => {
+    const spy = jest.fn(() => ({ message: 'm', url: null }));
+    new ErrorKindRegistry([], { toBanner: spy }).toBanner({ code: 403 });
+    expect(spy).toHaveBeenCalledWith({ code: 403 }, null);
+  });
 
   it('routes a registered reason to its kind', () => {
     expect(registry.toBanner(composerDisabled())).toEqual({

@@ -18,7 +18,8 @@
 /**
  * Turns Google API errors into the scheduler's error banner.
  *
- * Each error kind that needs its own banner is a class registered under its
+ * Every error kind implements `IErrorKind`. Kinds that need their own banner
+ * implement `IReasonErrorKind` and are registered under their
  * `google.rpc.ErrorInfo` reason. Every other error falls back to
  * `DefaultKind`, which never shows a link. URLs in error messages are never
  * turned into links: they point to the global Console.
@@ -81,13 +82,27 @@ export interface IBanner {
 }
 
 // ---------------------------------------------------------------------------
-// Error kinds: one class per ErrorInfo reason that needs its own banner.
+// Error kinds.
 // ---------------------------------------------------------------------------
 
+/** Turns a Google API error into a banner. */
 export interface IErrorKind {
+  /**
+   * @param error The `error` object of the response.
+   * @param info Its ErrorInfo, or null if it has none.
+   */
+  toBanner(error: IGoogleApiError, info: IErrorInfo | null): IBanner;
+}
+
+/** An error kind registered for one ErrorInfo reason. */
+export interface IReasonErrorKind extends IErrorKind {
   /** The ErrorInfo reason this kind handles, e.g. "SERVICE_DISABLED". */
   readonly reason: string;
-  toBanner(info: IErrorInfo, error: IGoogleApiError): IBanner;
+}
+
+/** Anything that turns any Google API error into a banner. */
+export interface IErrorBannerSource {
+  toBanner(error: IGoogleApiError): IBanner;
 }
 
 const SERVICE_PATTERN = /^[a-z0-9.-]+\.googleapis\.com$/;
@@ -101,13 +116,13 @@ const CONSUMER_PATTERN =
  * fields are read: the URL in the error message always points to the global
  * Console.
  */
-export class ServiceDisabledKind implements IErrorKind {
+export class ServiceDisabledKind implements IReasonErrorKind {
   readonly reason = 'SERVICE_DISABLED';
 
   constructor(private readonly links: ConsoleLinkResolver) {}
 
-  toBanner(info: IErrorInfo, error: IGoogleApiError): IBanner {
-    const metadata = info.metadata ?? {};
+  toBanner(error: IGoogleApiError, info: IErrorInfo | null): IBanner {
+    const metadata = info?.metadata ?? {};
     const service = this.validService(metadata.service);
     const project = this.validProject(metadata.consumer);
     const title = metadata.serviceTitle;
@@ -151,8 +166,8 @@ export class ServiceDisabledKind implements IErrorKind {
  * message and never a link: messages such as IAM_PERMISSION_DENIED continue
  * with a global Console URL (the IAM Troubleshooter).
  */
-export class DefaultKind {
-  toBanner(error: IGoogleApiError): IBanner {
+export class DefaultKind implements IErrorKind {
+  toBanner(error: IGoogleApiError, info: IErrorInfo | null): IBanner {
     const message = error.message ?? '';
     const firstSentence = message.split('. ')[0].trim();
     if (firstSentence === '') {
@@ -169,12 +184,12 @@ export class DefaultKind {
 // Registry: ErrorInfo reason -> error kind, with DefaultKind as the fallback.
 // ---------------------------------------------------------------------------
 
-export class ErrorKindRegistry {
-  private readonly kindsByReason = new Map<string, IErrorKind>();
+export class ErrorKindRegistry implements IErrorBannerSource {
+  private readonly kindsByReason = new Map<string, IReasonErrorKind>();
 
   constructor(
-    kinds: IErrorKind[],
-    private readonly fallback: DefaultKind
+    kinds: IReasonErrorKind[],
+    private readonly fallback: IErrorKind
   ) {
     for (const kind of kinds) {
       if (this.kindsByReason.has(kind.reason)) {
@@ -186,14 +201,15 @@ export class ErrorKindRegistry {
 
   toBanner(error: IGoogleApiError): IBanner {
     const info = findErrorInfo(error);
+    return this.kindFor(info).toBanner(error, info);
+  }
+
+  /** The kind registered for the error's reason, else the fallback. */
+  private kindFor(info: IErrorInfo | null): IErrorKind {
     if (info === null || !info.reason) {
-      return this.fallback.toBanner(error);
+      return this.fallback;
     }
-    const kind = this.kindsByReason.get(info.reason);
-    if (kind === undefined) {
-      return this.fallback.toBanner(error);
-    }
-    return kind.toBanner(info, error);
+    return this.kindsByReason.get(info.reason) ?? this.fallback;
   }
 }
 
