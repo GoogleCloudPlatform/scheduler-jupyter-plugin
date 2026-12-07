@@ -45,6 +45,10 @@ echo "Using Node.js $(node -v)."
 # Install latest jupyter lab and build.
 python3 -m venv latest
 source latest/bin/activate
+# Ubuntu 22.04 ships pip 22.0.2, whose resolver can crash with an
+# AssertionError in get_topological_weights (pypa/pip#10851, fixed in pip
+# 22.0.3) when it installs the built wheel. Use a current pip in the venv.
+python3 -m pip install --upgrade pip
 pip install jupyterlab build
 
 # Navigate to repo.
