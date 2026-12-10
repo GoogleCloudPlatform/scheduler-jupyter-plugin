@@ -34,6 +34,10 @@ export interface IApiErrorSetters {
  * Every 403 shows the banner, because the schedule and environment lists
  * render the error only there. What the banner says, and whether it has a
  * link, is decided by the error kind registry.
+ *
+ * Callers clear the banner when a new request starts (or succeeds), so it
+ * always describes the latest response: a later success never leaves an old
+ * 403 on screen.
  */
 export class ForbiddenErrorPresenter {
   constructor(private readonly banners: IErrorBannerSource) {}
@@ -48,6 +52,12 @@ export class ForbiddenErrorPresenter {
       setters.setApiEnableUrl([banner.url]);
     }
   }
+
+  clear(setters: IApiErrorSetters): void {
+    setters.setIsApiError(false);
+    setters.setApiError('');
+    setters.setApiEnableUrl([]);
+  }
 }
 
 // Composition root. Today's function name keeps the call sites unchanged.
@@ -58,4 +68,8 @@ export function showForbiddenError(
   setters: IApiErrorSetters
 ): void {
   presenter.show(error, setters);
+}
+
+export function clearForbiddenError(setters: IApiErrorSetters): void {
+  presenter.clear(setters);
 }

@@ -35,7 +35,10 @@ import {
 } from '../scheduler/common/SchedulerInteface';
 import { Notification } from '@jupyterlab/apputils';
 import { handleErrorToast } from '../utils/ErrorUtils';
-import { showForbiddenError } from '../utils/ForbiddenError';
+import {
+  clearForbiddenError,
+  showForbiddenError
+} from '../utils/ForbiddenError';
 import { toast } from 'react-toastify';
 import { toastifyCustomStyle } from '../utils/Config';
 
@@ -236,8 +239,7 @@ export class SchedulerService {
           setEnvApiFlag(false);
         }
       } else {
-        setIsApiError(false);
-        setApiError('');
+        clearForbiddenError({ setIsApiError, setApiError, setApiEnableUrl });
         setComposerEnvData(formattedResponse);
 
         if (setEnvApiFlag) {
