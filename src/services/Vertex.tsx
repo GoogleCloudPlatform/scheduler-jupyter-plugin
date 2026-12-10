@@ -44,7 +44,10 @@ import {
 import React, { Dispatch, SetStateAction } from 'react';
 import ExpandToastMessage from '../scheduler/common/ExpandToastMessage';
 import { handleErrorToast, handleEucConsentToast } from '../utils/ErrorUtils';
-import { showForbiddenError } from '../utils/ForbiddenError';
+import {
+  clearForbiddenError,
+  showForbiddenError
+} from '../utils/ForbiddenError';
 import { extractEucConsentUrl } from '../utils/EucConsentError';
 
 export class VertexServices {
@@ -57,6 +60,7 @@ export class VertexServices {
     setApiEnableUrl: any
   ) => {
     setMachineTypeLoading(true);
+    clearForbiddenError({ setIsApiError, setApiError, setApiEnableUrl });
     requestAPI(`api/vertex/uiConfig?region_id=${region}`)
       .then((formattedResponse: any) => {
         if (formattedResponse.length > 0) {
@@ -222,8 +226,7 @@ export class VertexServices {
     abortControllers?: any
   ) => {
     setIsLoading(true);
-    setIsApiError(false);
-    setApiError('');
+    clearForbiddenError({ setIsApiError, setApiError, setApiEnableUrl });
 
     try {
       // setting controller to abort pending api call

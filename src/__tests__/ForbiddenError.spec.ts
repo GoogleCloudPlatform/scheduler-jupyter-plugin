@@ -60,4 +60,24 @@ describe('ForbiddenErrorPresenter', () => {
     expect(setters.setApiError).toHaveBeenCalledWith('Permission denied.');
     expect(setters.setApiEnableUrl).toHaveBeenCalledWith([]);
   });
+
+  it('clears the banner, its text and its link', () => {
+    const setters = makeSetters();
+    presenterReturning({ message: 'unused', url: null }).clear(setters);
+    expect(setters.setIsApiError).toHaveBeenCalledWith(false);
+    expect(setters.setApiError).toHaveBeenCalledWith('');
+    expect(setters.setApiEnableUrl).toHaveBeenCalledWith([]);
+  });
+
+  it('leaves the banner hidden when a request clears it after a 403', () => {
+    const setters = makeSetters();
+    const presenter = presenterReturning({
+      message: 'Permission denied.',
+      url: null
+    });
+    presenter.show({ code: 403 }, setters);
+    presenter.clear(setters);
+    expect(setters.setIsApiError).toHaveBeenLastCalledWith(false);
+    expect(setters.setApiError).toHaveBeenLastCalledWith('');
+  });
 });
